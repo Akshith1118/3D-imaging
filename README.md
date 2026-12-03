@@ -78,4 +78,4 @@ npm run build
 python -m unittest discover -s backend\tests
 ```
 
-`backend/generated` and `backend/vendor` are ignored by Git so generated models and third-party source are not committed.
+New files under `backend/generated` and the local TripoSR checkout under `backend/vendor` are ignored by Git. The generated GLB files currently present are included in this repository.
