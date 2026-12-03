@@ -36,7 +36,7 @@ const FEATURES = [
   {
     icon: WandSparkles,
     title: 'AI that sees the whole picture',
-    copy: 'In development: custom vision and reconstruction networks trained from scratch on licensed image-and-mesh pairs.',
+    copy: 'TripoSR creates a 3D mesh from a single image. A custom game-asset fine-tune can be added once licensed training data is available.',
     tone: 'violet',
   },
   {
@@ -48,7 +48,7 @@ const FEATURES = [
   {
     icon: Files,
     title: 'Ready for your next project',
-    copy: 'Export production-friendly GLB, GLTF, and OBJ files for your favorite 3D workflow.',
+    copy: 'Export GLB, GLTF, and OBJ files to continue refining the mesh in your 3D workflow.',
     tone: 'pink',
   },
   {
@@ -68,12 +68,12 @@ const STEPS = [
   {
     number: '02',
     title: 'Let AI do its thing',
-    copy: 'In development: our own network will estimate depth and reconstruct geometry from paired training data.',
+    copy: 'TripoSR reconstructs a 3D mesh from your image. A custom game-asset fine-tune is a later training step.',
   },
   {
     number: '03',
     title: 'Explore & export',
-    copy: 'Once a trained model is available, inspect its reconstruction and export the result.',
+    copy: 'Inspect the generated mesh, then export it for your game workflow.',
   },
 ]
 
@@ -126,7 +126,7 @@ const FAQS = [
   {
     question: 'How long does a conversion take?',
     answer:
-      'Conversion is not available yet. Once the in-house model is trained and inference is implemented, generation time will depend on the image and available GPU.',
+      'Generation speed depends on the available hardware. The local app uses CPU inference on GPUs with less than 6 GB of VRAM; a configured cloud GPU can provide faster generation.',
   },
   {
     question: 'Is my image stored or shared?',
@@ -260,14 +260,14 @@ function UploadCard({
         )}
       </div>
       <div className="upload-meta">
-        <span><LockKeyhole size={13} /> Local API only</span>
+        <span><LockKeyhole size={13} /> Local API · cloud optional</span>
         <span>Max 15 MB</span>
       </div>
       {backendStatus !== 'ready' && (
         <p className="model-unavailable" role="status">
           {backendStatus === 'checking' && 'Checking the local AI backend…'}
           {backendStatus === 'offline' && 'Local AI backend is offline. Start FastAPI to check model readiness.'}
-          {backendStatus === 'not-ready' && 'AI conversion is unavailable: the in-house model has not been trained yet.'}
+          {backendStatus === 'not-ready' && 'TripoSR is not installed yet. Follow the backend setup steps in README.md.'}
         </p>
       )}
       {busy && (
@@ -275,7 +275,7 @@ function UploadCard({
           <div className="progress-copy">
             <span><LoaderCircle className="spin" size={15} /> Checking local model availability</span>
           </div>
-          <span className="progress-note">No image is processed until our trained checkpoint is available.</span>
+          <span className="progress-note">Generating your 3D model. Local CPU or configured cloud GPU.</span>
         </div>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -293,7 +293,7 @@ function UploadCard({
               ? <><Sparkles size={17} /> Transform into 3D <ArrowRight size={16} /></>
               : <><Sparkles size={17} /> AI model not ready</>}
       </button>
-      <p className="upload-disclaimer">No account required <span>·</span> AI conversion is in development</p>
+      <p className="upload-disclaimer">No account required <span>·</span> Local-first image-to-3D</p>
     </div>
   )
 }
@@ -363,6 +363,11 @@ function App() {
     }
   }, [checkBackendHealth])
 
+  const retryBackendHealth = () => {
+    setBackendStatus('checking')
+    checkBackendHealth()
+  }
+
   const handleFile = (selectedFile) => {
     setError('')
     setNotice('')
@@ -399,7 +404,7 @@ function App() {
       setError(
         backendStatus === 'offline'
           ? 'The local AI backend is offline. Start FastAPI and try again.'
-          : 'The in-house AI model is not trained yet. No 3D model can be generated.',
+          : 'TripoSR is not installed yet. Follow the backend setup steps in README.md.',
       )
       return
     }
@@ -424,7 +429,7 @@ function App() {
         }
         throw new Error(
           detail || (response.status === 503
-            ? 'Our trained model is not ready yet. No 3D model was generated.'
+            ? 'TripoSR is not installed yet. No 3D model was generated.'
             : `The conversion service returned an error (${response.status}). Please try again.`),
         )
       }
@@ -450,7 +455,7 @@ function App() {
       setHistory(nextHistory)
       try {
         localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory))
-        setNotice('Your 3D model is ready to explore.')
+        setNotice(result.warning || 'Your 3D model is ready to explore.')
       } catch {
         setNotice('Model created, but browser storage is full; this result was not added to history.')
       }
@@ -486,10 +491,6 @@ function App() {
       return
     }
 
-    const retryBackendHealth = () => {
-      setBackendStatus('checking')
-      checkBackendHealth()
-    }
     if (restoredModelUrl.origin !== window.location.origin) {
       setError('External model URLs are not loaded. Only models generated by the local ImageTo3D backend are supported.')
       return
@@ -628,8 +629,8 @@ function App() {
                       : backendStatus === 'offline'
                         ? <CircleHelp size={25} />
                         : <Cuboid size={27} />}
-                    <span>{backendStatus === 'checking' ? 'Checking local AI…' : backendStatus === 'offline' ? 'Backend unavailable' : 'No trained model yet'}</span>
-                    <small>{backendStatus === 'offline' ? 'Start the local FastAPI service, then check again.' : 'The in-house model and inference pipeline are not ready yet.'}</small>
+                    <span>{backendStatus === 'checking' ? 'Checking local AI…' : backendStatus === 'offline' ? 'Backend unavailable' : backendStatus === 'ready' ? 'Ready to create a model' : 'TripoSR not installed'}</span>
+                    <small>{backendStatus === 'offline' ? 'Start the local FastAPI service, then check again.' : backendStatus === 'ready' ? 'Upload an image to generate a 3D model on your laptop.' : 'Install the TripoSR runtime or configure a cloud GPU backend.'}</small>
                     {backendStatus === 'offline' && (
                       <button className="button button-outline viewer-retry" onClick={retryBackendHealth}>
                         <RefreshCw size={13} /> Check again
@@ -637,7 +638,7 @@ function App() {
                     )}
                   </div>
                 )}
-                {busy && <div className="viewer-progress"><span className="viewer-progress-orb"><Sparkles size={17} /></span><span>Checking local model availability</span></div>}
+                {busy && <div className="viewer-progress"><span className="viewer-progress-orb"><Sparkles size={17} /></span><span>Generating your 3D model</span></div>}
                 <div className="viewer-hint"><MousePointer2 size={12} /> Drag to rotate <span>·</span> Scroll to zoom</div>
                 <div className="viewport-badge"><span /> REAL-TIME PREVIEW</div>
               </div>
@@ -664,13 +665,13 @@ function App() {
               {notice && <p className="success-message" role="status"><BadgeCheck size={15} /> {notice}</p>}
             </div>
           </div>
-          <div className="studio-footnote"><CircleHelp size={13} /> Conversion is disabled until our independently trained model and inference pipeline are implemented.</div>
+          <div className="studio-footnote"><CircleHelp size={13} /> TripoSR is the starting model; training a custom game-asset fine-tune requires licensed 3D data and more GPU memory.</div>
         </section>
 
         <section className="trust-strip section-wrap" aria-label="Platform highlights">
           <span>MADE FOR WHAT'S NEXT</span>
           <i />
-          <span><Layers3 size={15} /> Game-ready assets</span>
+          <span><Layers3 size={15} /> Game asset prototyping</span>
           <i />
           <span><Gauge size={15} /> No 3D skills needed</span>
           <i />
@@ -740,7 +741,7 @@ function App() {
               aria-label="Slide to compare the illustrative source image and target 3D concept"
             />
           </div>
-          <p className="comparison-caption"><Sparkles size={14} /> No generated 3D results are shown until our model is trained.</p>
+          <p className="comparison-caption"><Sparkles size={14} /> This visual is illustrative and is not a generated model output.</p>
         </section>
 
         <section className="pricing-section section-wrap" id="pricing">

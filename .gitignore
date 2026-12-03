@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .venv/
+.venv-model/
 venv/
 __pycache__/
 *.py[cod]
@@ -10,3 +11,5 @@ __pycache__/
 !.env.example
 backend/checkpoints/*
 !backend/checkpoints/.gitkeep
+backend/generated/*
+backend/vendor/

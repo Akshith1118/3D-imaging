@@ -1,0 +1,10 @@
+imageio[ffmpeg]
+omegaconf==2.3.0
+scikit-image>=0.24,<1
+einops==0.7.0
+transformers==4.35.0
+trimesh>=4.4,<5
+rembg[cpu]
+huggingface-hub
+xatlas==0.0.9
+moderngl==5.10.0

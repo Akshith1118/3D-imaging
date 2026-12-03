@@ -1,42 +1,81 @@
 # ImageTo3D AI
 
-A responsive React, Tailwind CSS, and Three.js frontend for an AI-powered image-to-3D conversion workflow.
+A React, Tailwind CSS, and Three.js app with a local FastAPI image-to-3D backend. The first inference model is [TripoSR](https://github.com/VAST-AI-Research/TripoSR), released under the MIT license. It is a pretrained starting point, not a model trained by this project.
 
-## Run locally
+## Run the frontend
 
-```sh
+```powershell
 npm install
 npm run dev
 ```
 
-The frontend development server proxies `/api` to the local FastAPI backend at `http://127.0.0.1:8000`. Start the backend in a second terminal:
+Vite proxies `/api` to FastAPI at `http://127.0.0.1:8000`.
 
-```sh
-py -3.12 -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r backend\requirements.txt
-python -m pip install torch
-python -m uvicorn backend.app.main:app --reload --port 8000
+## Set up local inference
+
+Use Python 3.11 for the legacy TripoSR dependency stack. Create an isolated environment outside OneDrive to avoid file locking, then install the API dependencies:
+
+```powershell
+$modelEnv = Join-Path $env:LOCALAPPDATA 'ImageTo3D\venv'
+py -3.11 -m venv $modelEnv
+& "$modelEnv\Scripts\python.exe" -m pip install -r backend\requirements.txt
 ```
 
-Install the PyTorch build that matches the NVIDIA driver and CUDA runtime on the training PC; use the official PyTorch installation selector rather than assuming a CUDA version. The current development PC has Intel integrated graphics, so it cannot use CUDA.
+For laptop inference, install the CPU-only PyTorch build:
 
-## Current AI implementation status
+```powershell
+& "$modelEnv\Scripts\python.exe" -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+```
 
-The backend is intentionally honest and fail-closed. `GET /api/health` reports hardware and missing model components; `POST /api/convert` returns HTTP 503 until our own trained model and inference pipeline exist. No third-party generator or placeholder model is used as conversion output.
+Get the MIT-licensed TripoSR source and its runtime dependencies:
 
-The API routes `GET /api/status/{job_id}` and `GET /api/result/{job_id}` are reserved for the asynchronous conversion flow and currently return 404 because jobs are not created until inference is implemented.
+```powershell
+git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR backend\vendor\TripoSR
+& "$modelEnv\Scripts\python.exe" -m pip install -r backend\requirements-model.txt
+```
 
-## Dataset and training requirements
+Start the API in a second terminal:
 
-- Build a curated, license-tracked collection of 3D meshes, then render paired RGB images, masks, camera poses, depth maps, and surface normals from multiple views. Keep object-level train/validation/test splits to prevent views of the same mesh leaking across splits.
-- A small, narrow-category dataset can validate the pipeline; broad, realistic reconstruction needs a large and diverse collection. Single-image back surfaces are inherently ambiguous, so dataset coverage and category limits must be explicit.
-- From-scratch CUDA training needs a compatible NVIDIA GPU. Rough planning targets are 12–16 GB VRAM for constrained prototypes, 24 GB or more for useful geometry experiments, and additional VRAM or multiple GPUs for higher-resolution geometry and textures. These are estimates, not guarantees; architecture, resolution, and batch size matter.
-- The current PC reports 15.7 GB system RAM and an Intel Core i5-14400 with Intel UHD 730 graphics. NVIDIA/CUDA is unavailable here. You reported access to another NVIDIA PC, but its GPU model and VRAM still need verification there before training.
-- This workspace uses Python 3.14.2 and currently has no PyTorch, OpenCV, or Trimesh installation. Use an isolated Python environment and select a Python/PyTorch/CUDA combination supported by the target GPU before installing training dependencies.
+```powershell
+& "$env:LOCALAPPDATA\ImageTo3D\venv\Scripts\python.exe" -m uvicorn backend.app.main:app --reload --port 8000
+```
 
-## Production notes
+The pretrained checkpoint downloads from Hugging Face the first time a conversion is requested; it is about 1.68 GB. Keep the downloaded model cache private and out of source control. The local backend defaults to CPU when no NVIDIA GPU is visible or the detected GPU has less than 6 GB VRAM. CPU generation can be slow. The backend lowers mesh resolution and renderer chunk size for this initial hardware-conscious setup. Input background removal uses rembg's lightweight `u2netp` model to avoid the high CPU memory use of rembg's default BRIA model. On Windows, the backend uses its included scikit-image marching-cubes fallback rather than compiling TripoSR's optional `torchmcubes` native extension. The Trimesh dependency is kept current within major version 4 to work with NumPy 2.
 
-- `npm run build` creates the static frontend bundle in `dist/`.
-- The sample pricing cards are presentation only; no billing integration is included.
-- The training pipeline and trained checkpoint have not been implemented. Never expose private datasets, API credentials, or model checkpoints in the frontend.
+The RTX 3050 Laptop GPU has 4 GB VRAM, below TripoSR's documented default of about 6 GB. Reduced chunk sizes lower some memory use but do not guarantee that the model will fit in 4 GB. The backend therefore selects CPU locally by default. You can override this with `IMAGETO3D_DEVICE=cpu` or `IMAGETO3D_DEVICE=cuda`, but forcing CUDA can cause out-of-memory errors.
+
+## Optional cloud GPU
+
+The same FastAPI backend can run on a Linux cloud GPU instance. Install the API and TripoSR dependencies there, install a CUDA-enabled PyTorch build compatible with that host using the [official PyTorch selector](https://pytorch.org/get-started/locally/), clone the TripoSR repository, then set:
+
+```text
+IMAGETO3D_DEVICE=cuda
+IMAGETO3D_API_KEY=<a-long-random-secret>
+```
+
+Start the backend on that host. In the local backend process, set:
+
+```text
+IMAGETO3D_CLOUD_URL=https://your-private-backend.example
+IMAGETO3D_CLOUD_API_KEY=<the-same-secret>
+```
+
+The local API sends uploaded images to the configured cloud URL and copies the generated GLB back to the local app. If cloud inference is unavailable and the local TripoSR runtime is installed, conversion falls back to local inference and reports that in the UI. Do not expose the cloud backend publicly without TLS and a strong API key. Cloud use can incur charges and sends images to that service; configure it only if that is acceptable.
+
+For configuration, see [.env.example](./.env.example). Environment variables must be set in the backend process; the example file is documentation and is not loaded automatically.
+
+## Model and fine-tuning status
+
+- TripoSR is the MIT-licensed pretrained baseline. Its official repository documents single-image mesh reconstruction and a default inference footprint of about 6 GB VRAM.
+- This project currently integrates inference only. It does not fine-tune or train TripoSR, and generated meshes are not guaranteed to be production-ready game assets.
+- A custom game-asset fine-tune requires a suitable training recipe, licensed image/mesh pairs, and substantially more VRAM than this laptop has. 4 GB is not a realistic target for broad 3D model training.
+- Before using any training data, track the license and redistribution terms for each mesh and its rendered images.
+
+## Development checks
+
+```powershell
+npm run build
+python -m unittest discover -s backend\tests
+```
+
+`backend/generated` and `backend/vendor` are ignored by Git so generated models and third-party source are not committed.
